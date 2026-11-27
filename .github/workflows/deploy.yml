@@ -28,6 +28,77 @@ jobs:
         run: python -m pygbag --build --ume_block 0 web
       - name: Check that the web page was created
         run: test -f web/build/web/index.html
+      - name: Make the game fill the screen
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          page = Path("web/build/web/index.html")
+          html = page.read_text(encoding="utf-8")
+
+          extra = """
+          <meta name="apple-mobile-web-app-capable" content="yes">
+          <meta name="mobile-web-app-capable" content="yes">
+          <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+          <style>
+            html, body { margin:0 !important; padding:0 !important; overflow:hidden !important;
+                         background:#05030a !important; touch-action:none; }
+            #rotate-note { display:none; position:fixed; left:0; right:0; bottom:12%;
+                           z-index:2147483647; pointer-events:none; text-align:center;
+                           color:#ffd678; font:bold 18px sans-serif; }
+            @media (orientation:portrait) { #rotate-note { display:block; } }
+          </style>
+          <script>
+          (function () {
+            // Largest 16:9 size that fits, so nothing is cut off or stretched.
+            function fit() {
+              var c = document.getElementById("canvas");
+              if (!c) return;
+              var vw = window.innerWidth, vh = window.innerHeight;
+              var k = Math.min(vw / 960, vh / 540);
+              var box = { position:"fixed", width:960 * k + "px", height:540 * k + "px",
+                          left:(vw - 960 * k) / 2 + "px", top:(vh - 540 * k) / 2 + "px",
+                          right:"auto", bottom:"auto", margin:"0", padding:"0",
+                          border:"0", transform:"none",
+                          "max-width":"none", "max-height":"none" };
+              for (var key in box) c.style.setProperty(key, box[key], "important");
+            }
+            // Browsers only allow true full screen after the viewer taps or clicks.
+            function goFull() {
+              if (document.fullscreenElement || document.webkitFullscreenElement) return;
+              var el = document.documentElement;
+              var ask = el.requestFullscreen || el.webkitRequestFullscreen;
+              if (!ask) return;
+              try {
+                var done = ask.call(el);
+                if (done) done.then(function () {
+                  if (screen.orientation && screen.orientation.lock)
+                    screen.orientation.lock("landscape").catch(function () {});
+                }).catch(function () {});
+              } catch (e) {}
+            }
+            window.addEventListener("pointerup", goFull, true);
+            window.addEventListener("touchend", goFull, true);
+            window.addEventListener("resize", fit);
+            window.addEventListener("orientationchange", fit);
+            window.addEventListener("load", function () {
+              var note = document.createElement("div");
+              note.id = "rotate-note";
+              note.textContent = "Turn your device sideways";
+              document.body.appendChild(note);
+              fit();
+            });
+            setInterval(fit, 500);   // keeps the size if the game page resets it
+          })();
+          </script>
+          """
+
+          if "</head>" in html:
+              html = html.replace("</head>", extra + "</head>", 1)
+          else:
+              html += extra
+          page.write_text(html, encoding="utf-8")
+          PY
       - uses: actions/upload-pages-artifact@v5
         with:
           path: web/build/web
